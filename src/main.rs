@@ -202,8 +202,9 @@ enum SkillAction {
     /// by Codex and others) and ~/.claude/skills (Claude Code).
     Install {
         /// Skills directory to write into instead of those two (the skill
-        /// lands in <DIR>/multiplex/SKILL.md) — a project's .agents/skills,
-        /// say. Repeat it for several.
+        /// lands in <DIR>/multiplex/SKILL.md). An agent's own directory
+        /// stands for its skills: `--dir .agents --dir .claude` installs
+        /// for the project you are in.
         #[arg(long, value_name = "DIR")]
         dir: Vec<PathBuf>,
         /// Print the outcome as one JSON line.
@@ -882,7 +883,7 @@ fn skill_command(args: SkillArgs) -> i32 {
                     }
                 }
             } else {
-                dir
+                dir.into_iter().map(skill::skills_dir_named).collect()
             };
             let answers = skill::install_all(&dirs);
             let failed = answers.iter().any(Result::is_err);

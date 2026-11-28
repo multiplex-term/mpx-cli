@@ -34,6 +34,17 @@ fn skills_dirs_under(home: &Path, claude_config_dir: Option<OsString>) -> Vec<Pa
     vec![home.join(".agents").join("skills"), claude.join("skills")]
 }
 
+/// What `--dir` names: a skills directory — or an agent's own directory
+/// (`.agents`, `.claude`), which stands for the `skills` inside it. Nobody
+/// keeps skills in a directory called `.claude` itself, and
+/// `~/.claude/multiplex/SKILL.md` would be an install no agent ever reads.
+pub fn skills_dir_named(dir: PathBuf) -> PathBuf {
+    match dir.file_name().and_then(|name| name.to_str()) {
+        Some(".agents" | ".claude") => dir.join("skills"),
+        _ => dir,
+    }
+}
+
 /// Writes `<skills_dir>/multiplex/SKILL.md`, replacing an older copy.
 /// Returns the file written. The new copy is written beside the old one and
 /// renamed over it, so a symlink planted at either name is replaced, never
@@ -135,6 +146,26 @@ mod tests {
             skills_dirs_under(Path::new("/home/u"), Some(OsString::new()))[1],
             PathBuf::from("/home/u/.claude/skills")
         );
+    }
+
+    #[test]
+    fn an_agents_own_directory_stands_for_the_skills_inside_it() {
+        for (named, meant) in [
+            ("/home/u/.claude", "/home/u/.claude/skills"),
+            ("/home/u/.agents/", "/home/u/.agents/skills"),
+            (".agents", ".agents/skills"),
+            // Already a skills directory, or anything else: as given.
+            ("/home/u/.claude/skills", "/home/u/.claude/skills"),
+            ("/srv/shared-skills", "/srv/shared-skills"),
+            ("/home/u/claude", "/home/u/claude"),
+            (".", "."),
+        ] {
+            assert_eq!(
+                skills_dir_named(PathBuf::from(named)),
+                Path::new(meant),
+                "{named}"
+            );
+        }
     }
 
     #[test]

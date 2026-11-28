@@ -117,6 +117,24 @@ fn named_directories_replace_the_defaults() {
     );
 }
 
+/// `--dir .claude` means the skills directory inside it: the skill at
+/// `.claude/multiplex/SKILL.md` would be one no agent reads.
+#[test]
+fn an_agents_own_directory_takes_the_skill_in_its_skills_directory() {
+    let home = tempfile::tempdir().unwrap();
+    let project = tempfile::tempdir().unwrap();
+    let output = mpx(home.path())
+        .current_dir(project.path())
+        .args(["skill", "install", "--dir", ".agents", "--dir", ".claude"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert!(!skill_under(project.path(), ".agents/skills").is_empty());
+    assert!(!skill_under(project.path(), ".claude/skills").is_empty());
+    assert!(!project.path().join(".claude/multiplex").exists());
+    assert!(!project.path().join(".agents/multiplex").exists());
+}
+
 /// One directory that cannot take the skill fails the command, names the
 /// directory, and leaves the others installed.
 #[test]

@@ -110,8 +110,9 @@ $ mpx skill install
 
 `~/.agents/skills` is the directory Codex and other agents share;
 `~/.claude/skills` is Claude Code's (under `CLAUDE_CONFIG_DIR` when that is
-set). `--dir <skills dir>` writes it somewhere else instead, and repeats —
-`--dir .agents/skills --dir .claude/skills` installs it for one project.
+set). `--dir <skills dir>` writes it somewhere else instead, and repeats;
+an agent's own directory stands for the `skills` inside it, so
+`--dir .agents --dir .claude` installs it for the project you are in.
 `mpx skill print` shows the skill. The skill is part of the binary, so run
 the install again after upgrading `mpx`. The app can run it
 for you: **Host Settings ▸ Agent browser ▸ INSTALL SKILL**.
