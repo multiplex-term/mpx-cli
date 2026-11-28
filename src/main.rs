@@ -50,8 +50,9 @@ enum Command {
 
 #[derive(Args)]
 struct BridgeArgs {
-    /// The device's display name (the app passes its own).
-    #[arg(long)]
+    /// The device's display name (the app passes its own; it may start
+    /// with a hyphen).
+    #[arg(long, allow_hyphen_values = true)]
     device: String,
     /// The device's install id (hex) — keeps two devices with the same
     /// name (iOS reports a generic "iPad") on separate sockets.
@@ -120,6 +121,7 @@ enum BrowserAction {
     Fill {
         #[arg(value_name = "REF")]
         reference: String,
+        #[arg(allow_hyphen_values = true)]
         text: String,
         /// Press Enter afterwards.
         #[arg(long)]
@@ -127,6 +129,7 @@ enum BrowserAction {
     },
     /// Insert text at the focused element.
     Type {
+        #[arg(allow_hyphen_values = true)]
         text: String,
     },
     /// Send a key (Enter, Tab, Escape, Backspace, ArrowDown, …).
@@ -137,6 +140,7 @@ enum BrowserAction {
     Select {
         #[arg(value_name = "REF")]
         reference: String,
+        #[arg(allow_hyphen_values = true)]
         value: String,
     },
     /// Scroll an element into view, or the page by --by px.
@@ -148,13 +152,14 @@ enum BrowserAction {
     },
     /// Wait until text or a selector appears.
     Wait {
-        #[arg(long)]
+        #[arg(long, allow_hyphen_values = true)]
         text: Option<String>,
-        #[arg(long)]
+        #[arg(long, allow_hyphen_values = true)]
         selector: Option<String>,
     },
     /// Run JavaScript in the page; prints the result.
     Eval {
+        #[arg(allow_hyphen_values = true)]
         js: String,
     },
     /// Console messages and uncaught errors.
@@ -950,7 +955,9 @@ fn browser_command(args: BrowserArgs) -> i32 {
         }
     };
     let bridges = browser::live_bridges(&dir);
-    let timeout = Duration::from_secs(args.timeout.max(1));
+    // The bridge caps a wait at MAX_TIMEOUT anyway; clamped here too, an
+    // absurd --timeout cannot overflow the socket timeout built from it.
+    let timeout = Duration::from_secs(args.timeout.clamp(1, bridge::MAX_TIMEOUT.as_secs()));
 
     if matches!(args.action, BrowserAction::Status) {
         if bridges.is_empty() {
@@ -986,10 +993,17 @@ fn browser_command(args: BrowserArgs) -> i32 {
         }
     };
     if ambiguous {
-        let others: Vec<_> = bridges.iter().skip(1).map(|b| b.device.as_str()).collect();
+        // Slugs too: iOS names devices generically, and two iPads are
+        // both "iPad" — the slug is what --device can tell apart.
+        let others: Vec<_> = bridges
+            .iter()
+            .skip(1)
+            .map(|b| format!("{} ({})", b.device, b.slug))
+            .collect();
         eprintln!(
-            "mpx browser: using {} (also connected: {}; pick with --device)",
+            "mpx browser: using {} ({}) (also connected: {}; pick with --device)",
             bridge.device,
+            bridge.slug,
             others.join(", ")
         );
     }
@@ -1032,4 +1046,61 @@ fn browser_command(args: BrowserArgs) -> i32 {
         println!("{}", browser::render(method, &result));
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn browser(args: &[&str]) -> BrowserArgs {
+        let argv = ["mpx", "browser"].iter().chain(args).copied();
+        match Cli::try_parse_from(argv).unwrap().command {
+            Command::Browser(parsed) => parsed,
+            _ => panic!("not a browser command"),
+        }
+    }
+
+    /// What an agent types into a page starts with a hyphen often enough: a
+    /// negative number, a list item, an expression. Flags around it still
+    /// parse as flags.
+    #[test]
+    fn values_may_start_with_a_hyphen() {
+        let parsed = browser(&["fill", "e1", "-42", "--submit"]);
+        assert!(matches!(
+            parsed.action,
+            BrowserAction::Fill { ref reference, ref text, submit: true } if reference == "e1" && text == "-42"
+        ));
+
+        let parsed = browser(&["type", "--json", "-foo"]);
+        assert!(parsed.json);
+        assert!(matches!(parsed.action, BrowserAction::Type { ref text } if text == "-foo"));
+
+        let parsed = browser(&["eval", "-x * 2", "--tab", "t1"]);
+        assert_eq!(parsed.tab.as_deref(), Some("t1"));
+        assert!(matches!(parsed.action, BrowserAction::Eval { ref js } if js == "-x * 2"));
+
+        let parsed = browser(&["select", "e3", "-1"]);
+        assert!(matches!(parsed.action, BrowserAction::Select { ref value, .. } if value == "-1"));
+
+        let parsed = browser(&["wait", "--text", "-5", "--timeout", "5"]);
+        assert_eq!(parsed.timeout, 5);
+        assert!(matches!(
+            parsed.action,
+            BrowserAction::Wait { text: Some(ref text), selector: None } if text == "-5"
+        ));
+    }
+
+    /// The app passes the device's own name, whatever it is.
+    #[test]
+    fn a_device_name_may_start_with_a_hyphen() {
+        let cli = Cli::try_parse_from(["mpx", "bridge", "--device", "-ipad", "--id", "3f2a9c1e"])
+            .unwrap();
+        match cli.command {
+            Command::Bridge(args) => {
+                assert_eq!(args.device, "-ipad");
+                assert_eq!(args.id.as_deref(), Some("3f2a9c1e"));
+            }
+            _ => panic!("not the bridge command"),
+        }
+    }
 }
