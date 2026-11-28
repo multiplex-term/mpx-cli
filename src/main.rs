@@ -198,15 +198,17 @@ struct SkillArgs {
 
 #[derive(Subcommand)]
 enum SkillAction {
-    /// Write the skill where an agent looks for it.
+    /// Write the skill where agents look for it: ~/.agents/skills (shared
+    /// by Codex and others) and ~/.claude/skills (Claude Code).
     Install {
-        /// Agent to install for: claude or codex.
-        #[arg(long, default_value = "claude")]
-        agent: String,
-        /// Skills directory to write into instead (the skill lands in
-        /// <DIR>/multiplex/SKILL.md).
+        /// Skills directory to write into instead of those two (the skill
+        /// lands in <DIR>/multiplex/SKILL.md) — a project's .agents/skills,
+        /// say. Repeat it for several.
+        #[arg(long, value_name = "DIR")]
+        dir: Vec<PathBuf>,
+        /// Print the outcome as one JSON line.
         #[arg(long)]
-        dir: Option<PathBuf>,
+        json: bool,
     },
     /// Print the skill to stdout.
     Print,
@@ -870,23 +872,51 @@ fn skill_command(args: SkillArgs) -> i32 {
             print!("{}", skill::SKILL_MD);
             0
         }
-        SkillAction::Install { agent, dir } => {
-            let Some(dir) = dir.or_else(|| skill::default_skills_dir(&agent)) else {
-                eprintln!("mpx skill: unknown agent '{agent}' — use --agent claude|codex or --dir");
-                return 2;
-            };
-            match skill::install(&dir) {
-                Ok(path) => {
-                    util::ok(&format!("installed → {}", path.display()));
-                    0
+        SkillAction::Install { dir, json } => {
+            let dirs = if dir.is_empty() {
+                match skill::default_skills_dirs() {
+                    Ok(dirs) => dirs,
+                    Err(e) => {
+                        eprintln!("mpx skill: {e} — name a skills directory with --dir");
+                        return 1;
+                    }
                 }
-                Err(e) => {
-                    eprintln!("mpx skill: cannot write into {}: {e}", dir.display());
-                    1
+            } else {
+                dir
+            };
+            let answers = skill::install_all(&dirs);
+            let failed = answers.iter().any(Result::is_err);
+            if json {
+                println!("{}", skill_report(&dirs, &answers));
+            }
+            for (dir, answer) in dirs.iter().zip(answers) {
+                match answer {
+                    Ok(path) if !json => util::ok(&format!("installed → {}", path.display())),
+                    Ok(_) => {}
+                    Err(e) => eprintln!("mpx skill: cannot write into {}: {e}", dir.display()),
                 }
             }
+            i32::from(failed)
         }
     }
+}
+
+/// `mpx skill install --json`: what the Multiplex app reads after running
+/// the install over SSH. One line, so a login shell's own chatter around it
+/// cannot be mistaken for it.
+fn skill_report(dirs: &[PathBuf], answers: &[std::io::Result<PathBuf>]) -> serde_json::Value {
+    let mut installed = Vec::new();
+    let mut failed = Vec::new();
+    for (dir, answer) in dirs.iter().zip(answers) {
+        match answer {
+            Ok(path) => installed.push(json!(path.display().to_string())),
+            Err(e) => failed.push(json!({
+                "dir": dir.display().to_string(),
+                "error": e.to_string(),
+            })),
+        }
+    }
+    json!({ "skill": skill::SKILL_NAME, "installed": installed, "failed": failed })
 }
 
 /// Maps a subcommand to its wire method and params.

@@ -100,15 +100,21 @@ its own bridge and keeps its own tabs; `mpx browser status` lists them, and
 the most recently connected wins. iOS reports generic device names, so
 slugs carry a per-install id (`ipad-3f2a9c1e`).
 
-`mpx skill install` (or `--agent codex`) writes the `multiplex` skill that
-teaches an agent the commands and their limits; `mpx skill print` shows it.
-Claude Code users can take the same skill as a plugin, which updates with
-new releases:
+The `multiplex` skill teaches an agent the commands and their limits:
 
 ```
-/plugin marketplace add multiplex-term/mpx-cli
-/plugin install multiplex@multiplex-term
+$ mpx skill install
+✓ installed → /home/you/.agents/skills/multiplex/SKILL.md
+✓ installed → /home/you/.claude/skills/multiplex/SKILL.md
 ```
+
+`~/.agents/skills` is the directory Codex and other agents share;
+`~/.claude/skills` is Claude Code's (under `CLAUDE_CONFIG_DIR` when that is
+set). `--dir <skills dir>` writes it somewhere else instead, and repeats —
+`--dir .agents/skills --dir .claude/skills` installs it for one project.
+`mpx skill print` shows the skill. The skill is part of the binary, so run
+the install again after upgrading `mpx`. The app can run it
+for you: **Host Settings ▸ Agent browser ▸ INSTALL SKILL**.
 
 The bridge listens only on a unix socket in `~/.mpx/run` (mode 0700, every
 ancestor owned by you or root) — no TCP port, no sshd forwarding — and both
@@ -136,7 +142,6 @@ Tag-driven, from this repository:
 
 ```sh
 # 1. bump Cargo.toml's version (the workflow refuses a tag that disagrees)
-#    and plugin/.claude-plugin/plugin.json's to match (a test enforces it)
 # 2. commit, then:
 git tag v0.1.0 && git push origin v0.1.0
 ```
