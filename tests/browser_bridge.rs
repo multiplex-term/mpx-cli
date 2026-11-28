@@ -131,3 +131,53 @@ fn a_terminated_bridge_takes_its_socket_and_ids_separate_twins() {
     assert!(second_socket.exists());
     let _ = second.kill();
 }
+
+/// The app's SSH channel can stop reading the bridge before it closes the
+/// bridge's stdin. A write to the app then fails; it must not take the
+/// bridge down, which still has a client to answer and a socket to remove.
+#[test]
+fn a_bridge_whose_app_stopped_reading_answers_and_still_cleans_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut bridge = mpx()
+        .args(["bridge", "--device", "Test iPad"])
+        .env("MPX_RUNTIME_DIR", dir.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let app_out = bridge.stdin.take().unwrap();
+    let mut app_in = BufReader::new(bridge.stdout.take().unwrap());
+    let mut hello = String::new();
+    app_in.read_line(&mut hello).unwrap();
+    let socket = dir.path().join("browser-test-ipad.sock");
+    assert!(socket.exists());
+
+    // The read end of the bridge's stdout closes; its stdin stays open.
+    drop(app_in);
+    let output = mpx()
+        .args(["browser", "tabs"])
+        .env("MPX_RUNTIME_DIR", dir.path())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("Multiplex closed the bridge [disconnected]"),
+        "{stderr}"
+    );
+    assert!(
+        bridge.try_wait().unwrap().is_none(),
+        "a failed write to the app ended the bridge"
+    );
+
+    drop(app_out);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while bridge.try_wait().unwrap().is_none() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(
+        bridge.try_wait().unwrap().and_then(|status| status.code()),
+        Some(0)
+    );
+    assert!(!socket.exists(), "the bridge left its socket");
+}

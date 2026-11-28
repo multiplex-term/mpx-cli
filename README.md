@@ -88,7 +88,7 @@ can drive web pages on your device:
 
 ```
 $ mpx browser open localhost:5173     # docks a ⌗ tab beside your terminal
-t1  http://devbox:5173/  My App
+t1  http://localhost:5173/  My App
 $ mpx browser snapshot                # outline with [ref=eN] handles
 $ mpx browser click e4
 $ mpx browser screenshot              # prints a PNG path
@@ -114,8 +114,10 @@ The bridge listens only on a unix socket in `~/.mpx/run` (mode 0700, every
 ancestor owned by you or root) — no TCP port, no sshd forwarding — and both
 ends check the peer's uid, so only this user's processes can reach it. It
 exits when the app's connection ends. Screenshots land in `~/.mpx/shots`
-(0600) unless you pass `-o`. Agent tabs keep their own cookies,
-reach the internet and this machine only, and cannot see your own tabs.
+(0600) unless you pass `-o`. Agent tabs keep their own cookies, load
+through this machine over the app's SSH connection (they see this machine's
+network, with `localhost` meaning this machine, and never your device's),
+and cannot see your own tabs.
 
 ## Install
 

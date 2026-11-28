@@ -833,6 +833,14 @@ fn bridge_command(args: BridgeArgs) -> i32 {
         );
         return 2;
     }
+    // The bridge is not a filter: its stdout is the app's SSH channel, and a
+    // write there after the app has gone (a pong, an answer) must come back
+    // as an error. With `main`'s default disposition it kills the process
+    // instead, before it can remove its socket.
+    // SAFETY: changing a signal disposition before any thread starts.
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_IGN);
+    }
     let runtime_dir = match mpx::runtime::runtime_dir() {
         Ok(dir) => dir,
         Err(e) => {
