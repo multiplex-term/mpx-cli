@@ -82,6 +82,10 @@ the host that appeared in the app, and bind by QR instead.
 
 ## Agent browser
 
+> Needs Multiplex **1.6.0** or later, which is not out yet — earlier versions
+> of the app have no Agent browser setting and never start the bridge. `mpx`
+> 0.2.0 ships the host side ahead of it; binding works with any app version.
+
 With **Host Settings ▸ Agent browser** on in Multiplex, the app runs
 `mpx bridge` on this machine over its own SSH connection, and agents here
 can drive web pages on your device:
