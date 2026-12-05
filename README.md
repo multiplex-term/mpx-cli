@@ -80,6 +80,52 @@ If Multiplex reports a successful bind while this terminal still sits at
 `waiting for Multiplex…`, you did not bind this machine. Press Ctrl-C, delete
 the host that appeared in the app, and bind by QR instead.
 
+## Agent browser
+
+With **Host Settings ▸ Agent browser** on in Multiplex, the app runs
+`mpx bridge` on this machine over its own SSH connection, and agents here
+can drive web pages on your device:
+
+```
+$ mpx browser open localhost:5173     # docks a ⌗ tab beside your terminal
+t1  http://localhost:5173/  My App
+$ mpx browser snapshot                # outline with [ref=eN] handles
+$ mpx browser click e4
+$ mpx browser screenshot              # prints a PNG path
+```
+
+With several devices connected (an iPad and a Vision Pro, say), each runs
+its own bridge and keeps its own tabs; `mpx browser status` lists them, and
+`--device <name or slug>` (or `MPX_BROWSER_DEVICE`) picks one — otherwise
+the most recently connected wins. iOS reports generic device names, so
+slugs carry a per-install id (`ipad-3f2a9c1e`).
+
+The `multiplex` skill teaches an agent the commands and their limits:
+
+```
+$ mpx skill install
+✓ installed → /home/you/.agents/skills/multiplex/SKILL.md
+✓ installed → /home/you/.claude/skills/multiplex/SKILL.md
+```
+
+`~/.agents/skills` is the directory Codex and other agents share;
+`~/.claude/skills` is Claude Code's (under `CLAUDE_CONFIG_DIR` when that is
+set). `--dir <skills dir>` writes it somewhere else instead, and repeats;
+an agent's own directory stands for the `skills` inside it, so
+`--dir .agents --dir .claude` installs it for the project you are in.
+`mpx skill print` shows the skill. The skill is part of the binary, so run
+the install again after upgrading `mpx`. The app can run it
+for you: **Host Settings ▸ Agent browser ▸ INSTALL SKILL**.
+
+The bridge listens only on a unix socket in `~/.mpx/run` (mode 0700, every
+ancestor owned by you or root) — no TCP port, no sshd forwarding — and both
+ends check the peer's uid, so only this user's processes can reach it. It
+exits when the app's connection ends. Screenshots land in `~/.mpx/shots`
+(0600) unless you pass `-o`. Agent tabs keep their own cookies, load
+through this machine over the app's SSH connection (they see this machine's
+network, with `localhost` meaning this machine, and never your device's),
+and cannot see your own tabs.
+
 ## Install
 
 ```sh
